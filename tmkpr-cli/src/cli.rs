@@ -250,6 +250,10 @@ pub struct ListArgs {
 
 #[derive(Args)]
 pub struct ReportArgs {
+    /// Show one total per local calendar day
+    #[arg(long, conflicts_with_all = ["week", "wweek"])]
+    pub daily: bool,
+
     /// Start of date range
     #[arg(long)]
     pub from: Option<String>,

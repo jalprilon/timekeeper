@@ -1,5 +1,5 @@
 use anyhow::Result;
-use chrono::Datelike;
+use chrono::{Datelike, Duration, Local, NaiveDate};
 use tmkpr_lib::nlp::{parse_datetime_now, TimeFormat};
 use tmkpr_lib::service::{EntryService, ProjectService};
 use tmkpr_lib::storage::Storage;
@@ -16,6 +16,46 @@ pub fn run(
     color: bool,
 ) -> Result<()> {
     let svc = EntryService::new(storage, user_id);
+
+    if args.daily {
+        let today = Local::now().date_naive();
+        let parse_date = |value: Option<&str>| -> Result<Option<NaiveDate>> {
+            value
+                .map(|s| {
+                    NaiveDate::parse_from_str(s, "%Y-%m-%d")
+                        .map_err(|_| anyhow::anyhow!("invalid date '{}'; expected YYYY-MM-DD", s))
+                })
+                .transpose()
+        };
+        let from_arg = parse_date(args.from.as_deref())?;
+        let until_arg = parse_date(args.until.as_deref())?;
+        if from_arg.is_some_and(|d| d > today) || until_arg.is_some_and(|d| d > today) {
+            return Err(anyhow::anyhow!("report date cannot be in the future"));
+        }
+        let from = match (from_arg, until_arg) {
+            (Some(from), _) => from,
+            (None, Some(until)) => {
+                until - Duration::days((until.weekday().num_days_from_monday()) as i64)
+            }
+            (None, None) => today - Duration::days(today.weekday().num_days_from_monday() as i64),
+        };
+        let until = match until_arg {
+            Some(until) => until,
+            None => today + Duration::days(1),
+        };
+        if until <= from {
+            return Err(anyhow::anyhow!("--until must be after --from"));
+        }
+        let days = svc.daily_report(
+            from,
+            until,
+            args.project.as_deref(),
+            args.tag,
+            chrono::Utc::now(),
+        )?;
+        output::print_daily_report(&days, format, color);
+        return Ok(());
+    }
 
     if args.week.is_some() || args.wweek {
         let week_str = args.week.as_deref().unwrap_or("current");

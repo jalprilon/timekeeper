@@ -2,7 +2,7 @@ use chrono::{DateTime, Local, Utc};
 use colored::Colorize;
 use comfy_table::presets::UTF8_FULL;
 use comfy_table::{Cell, CellAlignment, Color, Table};
-use tmkpr_lib::service::WeekReport;
+use tmkpr_lib::service::{DailyReportDay, WeekReport};
 use tmkpr_lib::storage::Storage;
 
 use tmkpr_lib::models::{comment::Comment, entry::Entry, project::Project, task::Task};
@@ -591,6 +591,20 @@ pub fn print_report(report: &ReportData, projects: &ProjectIndex, format: &str, 
     }
 }
 
+fn daily_duration(secs: i64) -> String {
+    format!("{:02}:{:02}", secs.max(0) / 3600, (secs.max(0) % 3600) / 60)
+}
+
+pub fn print_daily_report(days: &[DailyReportDay], format: &str, color: bool) {
+    match format {
+        "json" => print_json(&days.iter().map(|d| serde_json::json!({"date": d.date.to_string(), "total": daily_duration(d.total_secs)})).collect::<Vec<_>>()),
+        "csv" => { println!("date,total"); for d in days { println!("{},{}", d.date, daily_duration(d.total_secs)); } }
+        "markdown" => { println!("| Date | Total |"); println!("|------|------:|"); for d in days { println!("| {} | {} |", d.date, daily_duration(d.total_secs)); } }
+        _ => { let mut table = Table::new(); table.load_preset(UTF8_FULL); table.set_header(vec!["Date", "Total"]); for d in days { let cell = Cell::new(daily_duration(d.total_secs)).set_alignment(CellAlignment::Right); table.add_row(vec![Cell::new(d.date.to_string()), cell]); } println!("{table}"); }
+    }
+    let _ = color;
+}
+
 fn print_report_markdown(report: &ReportData) {
     if report.by_project.is_empty() {
         println!("No entries in the selected range.");
@@ -997,6 +1011,13 @@ mod tests {
         assert_eq!(format_duration_minutes(600), "10m");
         assert_eq!(format_duration_minutes(4245), "1h 10m");
         assert_eq!(format_duration_minutes(-1), "0m");
+    }
+
+    #[test]
+    fn daily_duration_is_zero_padded_hhmm_and_floors_seconds() {
+        assert_eq!(daily_duration(3_661), "01:01");
+        assert_eq!(daily_duration(59), "00:00");
+        assert_eq!(daily_duration(100 * 3600), "100:00");
     }
 
     // ── csv_escape ───────────────────────────────────────────────────────────

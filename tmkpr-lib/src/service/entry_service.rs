@@ -54,6 +54,12 @@ pub struct WeekReport {
     pub total_secs: i64,
 }
 
+#[derive(Debug, Serialize)]
+pub struct DailyReportDay {
+    pub date: NaiveDate,
+    pub total_secs: i64,
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 
 pub struct EntryService<'a> {
@@ -222,6 +228,55 @@ impl<'a> EntryService<'a> {
 
     pub fn list(&self, filter: EntryFilter) -> TmkprResult<Vec<Entry>> {
         self.storage.list_entries(&filter)
+    }
+
+    pub fn daily_report(
+        &self,
+        from: NaiveDate,
+        until: NaiveDate,
+        project_name: Option<&str>,
+        tags: Vec<String>,
+        now: DateTime<Utc>,
+    ) -> TmkprResult<Vec<DailyReportDay>> {
+        let project_id = project_name
+            .map(|name| {
+                ProjectService::new(self.storage, self.user_id)
+                    .resolve(name)
+                    .map(|p| p.id)
+            })
+            .transpose()?;
+        let range_end = local_midnight_utc(until);
+        let entries = self.storage.list_entries(&EntryFilter {
+            user_id: self.user_id.to_string(),
+            project_id,
+            until: Some(range_end),
+            include_active: true,
+            tags,
+            ..Default::default()
+        })?;
+
+        Ok((0..(until - from).num_days())
+            .map(|offset| {
+                let date = from + Duration::days(offset);
+                let start = local_midnight_utc(date);
+                let end = local_midnight_utc(date + Duration::days(1));
+                let effective_end = now.min(end);
+                let total_secs = if effective_end <= start {
+                    0
+                } else {
+                    entries
+                        .iter()
+                        .filter_map(|entry| {
+                            let entry_end = entry.finished_at.unwrap_or(now).min(effective_end);
+                            let overlap_start = entry.started_at.max(start);
+                            (entry_end > overlap_start)
+                                .then_some((entry_end - overlap_start).num_seconds())
+                        })
+                        .sum()
+                };
+                DailyReportDay { date, total_secs }
+            })
+            .collect())
     }
 
     pub fn get(&self, id_or_prefix: &str) -> TmkprResult<Entry> {
@@ -847,6 +902,26 @@ mod tests {
             .unwrap();
 
         assert_eq!(total, Duration::minutes(30));
+    }
+
+    #[test]
+    fn daily_report_splits_midnight_and_includes_zero_days() {
+        let s = storage();
+        let today = Local::now().date_naive();
+        let start = local_midnight_utc(today - Duration::days(1)) + Duration::hours(23);
+        create_entry(&s, start, Some(start + Duration::hours(2)));
+        let days = svc(&s)
+            .daily_report(
+                today - Duration::days(1),
+                today + Duration::days(1),
+                None,
+                vec![],
+                local_midnight_utc(today) + Duration::hours(12),
+            )
+            .unwrap();
+        assert_eq!(days.len(), 2);
+        assert_eq!(days[0].total_secs, 3600);
+        assert_eq!(days[1].total_secs, 3600);
     }
 
     #[test]
