@@ -105,7 +105,7 @@ impl ObsidianLogger {
 
     pub fn log_comment(&self, comment: &Comment) -> TmkprResult<()> {
         if let Some(vault_dir) = self.vault_dir() {
-            let message = format!("Comment: {}", &comment.body);
+            let message = format!("Comment: {}", comment.body);
             log_to_obsidian(vault_dir, &message, self.config.comment_category.as_deref())?;
         }
         Ok(())
