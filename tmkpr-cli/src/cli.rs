@@ -39,7 +39,7 @@ pub enum Commands {
     #[command(aliases = ["track", "s"])]
     Start(StartArgs),
 
-    /// Continue the last completed task from now
+    /// Resume the last completed entry from now, keeping its task and note
     #[command(alias = "cont")]
     Continue,
 

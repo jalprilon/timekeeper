@@ -312,6 +312,9 @@ tmkpr start -p "Client Work" -t "Feature Development"
 # Stop timing
 tmkpr stop
 
+# Start a new entry with the last completed entry's project, task, tags, and note
+tmkpr continue
+
 # Or log directly
 tmkpr log -s "9:00am" -e "11:30am" -p "Client Work" -t "Feature Development" -n "implemented auth flow"
 ```

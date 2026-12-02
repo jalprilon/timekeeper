@@ -36,7 +36,7 @@ pub fn run(
     let entry = svc.start(
         project.as_ref().map(|p| p.name.as_str()),
         task.as_ref().map(|t| t.name.as_str()),
-        None,
+        previous.note,
         previous.tags,
         None,
     )?;
@@ -126,7 +126,16 @@ mod tests {
     }
 
     #[test]
-    fn starts_now_with_previous_project_task_and_tags() {
+    fn starts_now_with_previous_project_task_tags_and_note() {
+        assert_continued_entry(Some("  old note\nsecond line  "));
+    }
+
+    #[test]
+    fn continues_without_a_note_when_previous_entry_has_none() {
+        assert_continued_entry(None);
+    }
+
+    fn assert_continued_entry(note: Option<&str>) {
         let storage = mem();
         let project = storage
             .create_project(NewProject {
@@ -151,7 +160,7 @@ mod tests {
                 user_id: LOCAL_USER_ID.to_string(),
                 project_id: Some(project.id.clone()),
                 task_id: Some(task.id.clone()),
-                note: Some("old note".to_string()),
+                note: note.map(str::to_owned),
                 started_at,
                 finished_at: Some(finished_at),
                 tags: vec!["dev".to_string(), "cli".to_string()],
@@ -160,12 +169,20 @@ mod tests {
 
         run(&storage, LOCAL_USER_ID, "%F %R", false, &test_config()).unwrap();
 
-        let active = storage.get_active_entry(LOCAL_USER_ID).unwrap().unwrap();
+        let (active, _) = EntryService::new(&storage, LOCAL_USER_ID)
+            .status()
+            .unwrap()
+            .unwrap();
         assert_eq!(active.project_id.as_deref(), Some(project.id.as_str()));
         assert_eq!(active.task_id.as_deref(), Some(task.id.as_str()));
-        assert_eq!(active.note, None);
+        assert_eq!(active.note.as_deref(), note);
         assert_eq!(active.tags, vec!["dev", "cli"]);
         assert!(active.started_at > finished_at);
         assert_eq!(active.finished_at, None);
+
+        let previous = last_completed_entry(&storage, LOCAL_USER_ID).unwrap();
+        assert_ne!(active.id, previous.id);
+        assert_eq!(previous.note.as_deref(), note);
+        assert_eq!(previous.finished_at, Some(finished_at));
     }
 }
