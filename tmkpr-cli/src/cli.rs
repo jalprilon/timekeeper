@@ -129,6 +129,10 @@ pub struct StatusArgs {
     #[arg(long)]
     pub today: bool,
 
+    /// Show text durations as 25-minute intervals and remaining minutes
+    #[arg(long)]
+    pub pomodoro: bool,
+
     /// Show compact toolbar-friendly status
     #[arg(long)]
     pub bar: bool,

@@ -360,12 +360,46 @@ pub fn print_tasks_table(tasks: &[Task]) {
 
 // ── Status ────────────────────────────────────────────────────────────────────
 
+pub fn format_pomodoro_duration(secs: i64, show_seconds: bool) -> String {
+    const INTERVAL_MINUTES: i64 = 25;
+    let secs = secs.max(0);
+    let minutes = secs / 60;
+    let intervals = minutes / INTERVAL_MINUTES;
+    let remaining = minutes % INTERVAL_MINUTES;
+    let seconds = secs % 60;
+
+    let mut duration = if intervals == 0 {
+        if show_seconds && minutes == 0 {
+            return format!("{seconds}s");
+        }
+        format!("{remaining}m")
+    } else {
+        format!("{intervals}i {remaining}m")
+    };
+    if show_seconds {
+        duration.push_str(&format!(" {seconds:02}s"));
+    }
+    duration
+}
+
 pub fn print_status(
     entry: &Entry,
     projects: &ProjectIndex,
     tasks: &TaskIndex,
     date_fmt: &str,
     color: bool,
+) {
+    let elapsed = format_duration(entry.elapsed().num_seconds());
+    print_status_with_elapsed(entry, projects, tasks, date_fmt, color, &elapsed);
+}
+
+pub fn print_status_with_elapsed(
+    entry: &Entry,
+    projects: &ProjectIndex,
+    tasks: &TaskIndex,
+    date_fmt: &str,
+    color: bool,
+    elapsed: &str,
 ) {
     let project = entry
         .project_id
@@ -378,7 +412,6 @@ pub fn print_status(
         .map(|id| tasks.name(id))
         .unwrap_or_else(|| "-".to_string());
     let note = entry.note.as_deref().unwrap_or("");
-    let elapsed = format_duration(entry.elapsed().num_seconds());
     let started = format_datetime(&entry.started_at, date_fmt);
 
     if color {
@@ -436,8 +469,18 @@ fn status_bar_note_label(entry: &Entry, projects: &ProjectIndex, tasks: &TaskInd
     first_word(&status_bar_label(entry, projects, tasks))
 }
 
-pub fn format_status_bar(entry: &Entry, projects: &ProjectIndex, tasks: &TaskIndex) -> String {
-    let duration = format_duration_with_seconds(entry.elapsed().num_seconds());
+pub fn format_status_bar(
+    entry: &Entry,
+    projects: &ProjectIndex,
+    tasks: &TaskIndex,
+    pomodoro: bool,
+) -> String {
+    let secs = entry.elapsed().num_seconds();
+    let duration = if pomodoro {
+        format_pomodoro_duration(secs, true)
+    } else {
+        format_duration_with_seconds(secs)
+    };
 
     match entry.note.as_deref().filter(|note| !note.is_empty()) {
         Some(note) => format!(
@@ -454,8 +497,8 @@ pub fn format_status_bar(entry: &Entry, projects: &ProjectIndex, tasks: &TaskInd
     }
 }
 
-pub fn print_status_bar(entry: &Entry, projects: &ProjectIndex, tasks: &TaskIndex) {
-    println!("{}", format_status_bar(entry, projects, tasks));
+pub fn print_status_bar(entry: &Entry, projects: &ProjectIndex, tasks: &TaskIndex, pomodoro: bool) {
+    println!("{}", format_status_bar(entry, projects, tasks, pomodoro));
 }
 
 // ── Gaps table ────────────────────────────────────────────────────────────────
@@ -1133,7 +1176,7 @@ mod tests {
         let entry = make_entry(Some("p1"), Some("t1"), 4980);
 
         assert_eq!(
-            format_status_bar(&entry, &projects, &tasks),
+            format_status_bar(&entry, &projects, &tasks, false),
             "● 12345678901234567890 1h 23m 00s"
         );
     }
@@ -1145,7 +1188,7 @@ mod tests {
         let entry = make_entry(Some("p1"), None, 600);
 
         assert_eq!(
-            format_status_bar(&entry, &projects, &tasks),
+            format_status_bar(&entry, &projects, &tasks, false),
             "● Timekeeper 10m 00s"
         );
     }
@@ -1157,7 +1200,7 @@ mod tests {
         let entry = make_entry_with_note(Some("p1"), Some("t1"), 402, "1234567890123456789012345");
 
         assert_eq!(
-            format_status_bar(&entry, &projects, &tasks),
+            format_status_bar(&entry, &projects, &tasks, false),
             "● Task (12345678901234567890) 6m 42s"
         );
     }
@@ -1169,7 +1212,7 @@ mod tests {
         let entry = make_entry_with_note(Some("p1"), None, 402, "note");
 
         assert_eq!(
-            format_status_bar(&entry, &projects, &tasks),
+            format_status_bar(&entry, &projects, &tasks, false),
             "● Project (note) 6m 42s"
         );
     }

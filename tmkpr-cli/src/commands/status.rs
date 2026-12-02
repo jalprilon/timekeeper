@@ -16,8 +16,13 @@ pub fn run(
 ) -> Result<()> {
     let svc = EntryService::new(storage, user_id);
     if args.today {
-        let total = svc.today_total()?;
-        println!("{}", output::format_duration_minutes(total.num_seconds()));
+        let total = svc.today_total()?.num_seconds();
+        let elapsed = if args.pomodoro {
+            output::format_pomodoro_duration(total, false)
+        } else {
+            output::format_duration_minutes(total)
+        };
+        println!("{elapsed}");
         return Ok(());
     }
 
@@ -39,9 +44,20 @@ pub fn run(
                 .and_then(|pid| storage.list_tasks(pid, false).ok())
                 .unwrap_or_default();
             if args.bar {
-                output::print_status_bar(&entry, &projects, &TaskIndex(tasks));
+                output::print_status_bar(&entry, &projects, &TaskIndex(tasks), args.pomodoro);
             } else if format == "json" {
                 println!("{}", serde_json::to_string_pretty(&entry).unwrap());
+            } else if args.pomodoro {
+                let elapsed =
+                    output::format_pomodoro_duration(entry.elapsed().num_seconds(), false);
+                output::print_status_with_elapsed(
+                    &entry,
+                    &projects,
+                    &TaskIndex(tasks),
+                    date_fmt,
+                    color,
+                    &elapsed,
+                );
             } else {
                 output::print_status(&entry, &projects, &TaskIndex(tasks), date_fmt, color);
             }

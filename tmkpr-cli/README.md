@@ -34,9 +34,14 @@ tmkpr report
 ```
 tmkpr start [-p PROJECT] [-t TASK] [-n NOTE] [-s TIME] [-f] [--tags t1,t2]
 tmkpr stop  [-e TIME]
-tmkpr status
+tmkpr status [--today] [--bar] [--pomodoro]
 tmkpr log   [-s START] [-e END | -d DURATION] [-p PROJECT] [-t TASK] [-n NOTE] [--tags t1,t2]
 ```
+
+`status --pomodoro` displays the active session in complete 25-minute intervals
+plus remaining minutes: 60 minutes → `2i 10m`, 22 minutes → `22m`, and 50 minutes
+→ `2i 0m`. Combine it with `--today` for today's total or with `--bar` to keep
+seconds in the toolbar (e.g. `2i 10m 42s`). JSON output is unchanged.
 
 `log` (alias: `record`) adds a completed entry directly without a start/stop cycle. `--end` defaults to now if omitted. Use `--duration` instead of `--end` to specify how long the entry lasted (`1h30m`, `90m`, `1:30:00`); `--end` and `--duration` are mutually exclusive. If `--start` is omitted, tmkpr prompts with the end time of the last entry logged today; if there is no such entry, you must provide `--start` explicitly.
 
